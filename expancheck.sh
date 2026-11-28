@@ -9,8 +9,24 @@ if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
   exit 1
 fi
 
-TARGET=$1
+RAW_TARGET=$1
 COOKIE=${2:-}
+
+# Accept either a bare host ("example.com") or a full URL
+# ("https://example.com:81"). Strip the scheme off for subfinder/katana,
+# which both expect a bare host, but remember it so crawled URLs use the
+# right one instead of always defaulting to http://.
+SCHEME="http"
+TARGET="$RAW_TARGET"
+if [[ "$RAW_TARGET" == https://* ]]; then
+  SCHEME="https"
+  TARGET="${RAW_TARGET#https://}"
+elif [[ "$RAW_TARGET" == http://* ]]; then
+  TARGET="${RAW_TARGET#http://}"
+fi
+# Drop any trailing path, e.g. example.com/foo -> example.com
+TARGET="${TARGET%%/*}"
+
 OUT="results/$TARGET"
 
 # Any URL that matches these will be dropped
@@ -34,11 +50,11 @@ find_subdomains() {
 # missing katana run is logged and skipped rather than stopping the script,
 # so one bad host doesn't take the rest of the run down with it.
 crawl() {
-    local host=$1
-    local args=(-u "http://$host" -d 3 -silent -nc -jc)
-    if [ -n "$COOKIE" ]; then
-        args+=(-H "Cookie: $COOKIE")
-    fi
+  local host=$1
+  local args=(-u "$SCHEME://$host" -d 3 -silent -nc -jc)
+  if [ -n "$COOKIE" ]; then
+    args+=(-H "Cookie: $COOKIE")
+  fi
 
   if ! command -v katana >/dev/null 2>&1; then
     echo "[!] katana is not installed. Skipping page discovery." >&2
@@ -56,14 +72,53 @@ crawl() {
   printf '%s\n' "$output" | grep -E "^https?://$host(/|\?|\#|$)" || true
 }
 
+# Keep only one URL per (path + parameter-name) pattern, e.g. collapse
+# showthread.asp?id=0..7 down to a single showthread.asp?id=0 — the
+# different values don't matter for finding the injectable endpoint, so
+# scanning all eight wastes time for no extra coverage.
+dedupe_by_pattern() {
+  awk '
+  function join_sorted(names,    n, i, j, tmp, arr, out) {
+    n = split(names, arr, ",")
+    for (i = 1; i <= n; i++)
+      for (j = i + 1; j <= n; j++)
+        if (arr[j] < arr[i]) { tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp }
+    out = ""
+    for (i = 1; i <= n; i++) out = out (i > 1 ? "," : "") arr[i]
+    return out
+  }
+  {
+    url = $0
+    qpos = index(url, "?")
+    if (qpos == 0) {
+      key = url
+    } else {
+      base = substr(url, 1, qpos - 1)
+      query = substr(url, qpos + 1)
+      hpos = index(query, "#")
+      if (hpos > 0) query = substr(query, 1, hpos - 1)
+      n = split(query, kvs, "&")
+      names = ""
+      for (i = 1; i <= n; i++) {
+        eq = index(kvs[i], "=")
+        name = (eq > 0) ? substr(kvs[i], 1, eq - 1) : kvs[i]
+        names = names (names == "" ? "" : ",") name
+      }
+      key = base "?" join_sorted(names)
+    }
+    if (!(key in seen)) {
+      seen[key] = 1
+      print url
+    }
+  }'
+}
+
 mkdir -p "$OUT"
 
 # Find subdomains
 find_subdomains | sort -u > "$OUT/subs.txt"
 
-# Crawl the target and every subdomain, then filter.
-# `|| true` after the loop stops `set -e` from killing the whole pipeline
-# if an individual crawl call reports an error.
+# Crawl the target and every subdomain, filter, then dedupe by pattern.
 { echo "$TARGET"; cat "$OUT/subs.txt"; } \
   | while read -r host; do
       crawl "$host" | while read -r link; do
@@ -72,7 +127,8 @@ find_subdomains | sort -u > "$OUT/subs.txt"
       done
     done \
   | { grep -Eiv "$exclude" || true; } \
-  | sort -u > "$OUT/links.txt"
+  | sort -u \
+  | dedupe_by_pattern > "$OUT/links.txt"
 
 echo "[*] Done: $(wc -l < "$OUT/subs.txt" | tr -d ' ') subdomains, $(wc -l < "$OUT/links.txt" | tr -d ' ') links -> $OUT" >&2
 

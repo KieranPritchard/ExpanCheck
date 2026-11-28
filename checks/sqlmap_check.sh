@@ -15,9 +15,9 @@ if [ ! -s "$LINKS" ]; then
   exit 0
 fi
 
-sqlmap -m "$LINKS" --batch --random-agent --level 5 --risk 1 --flush-session
-sqlmap -m "$LINKS" --batch --random-agent --level 5 --risk 1 --flush-session --forms
+sqlmap -m "$LINKS" --batch --random-agent --risk 1 --flush-session
+sqlmap -m "$LINKS" --batch --random-agent --risk 1 --flush-session --forms
 
 if [ -n "$COOKIE" ]; then
-  sqlmap -m "$LINKS" --batch --random-agent --level 5 --risk 1 --cookie "$COOKIE"
+  sqlmap -m "$LINKS" --batch --random-agent --risk 1 --cookie "$COOKIE"
 fi
