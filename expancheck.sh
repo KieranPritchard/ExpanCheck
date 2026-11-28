@@ -136,5 +136,8 @@ echo "[*] Done: $(wc -l < "$OUT/subs.txt" | tr -d ' ') subdomains, $(wc -l < "$O
 for f in checks/*; do
   [ -e "$f" ] || continue
   [ -x "$f" ] || continue
-  "$f" "$OUT" "$COOKIE"
+  echo "[*] Running $f..." >&2
+  if ! "$f" "$OUT" "$COOKIE"; then
+    echo "[!] $f exited with a non-zero status, continuing." >&2
+  fi
 done
