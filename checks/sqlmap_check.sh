@@ -1,19 +1,23 @@
 #!/usr/bin/env bash
-
-# Sets up for if a failure happens
 set -euo pipefail
 
-# Checks if a target is provided
-if [ "$#" -ne 1 ]; then
-    echo "Usage: $0 <out> <cookie>"
-    exit 1
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+  echo "Usage: $0 <results-dir> [cookie]"
+  exit 1
 fi
 
-# Stores the output and the cookies
-OUT="$TARGET results"
-COOKIE=$2
+OUT=$1
+COOKIE=${2:-}
+LINKS="$OUT/links.txt"
 
-# Runs a base sqlmap command against the links
-sqlmap -m "$OUT/links.txt" --batch --random-agent --level 5 --risk 1 --flush-session
-sqlmap -m "$OUT/links.txt" --batch --random-agent --level 5 --risk 1 --flush-session --forms
-sqlmap -m "$OUT/links.txt" --batch --random-agent --level 5 --risk 1 --cookie $COOKIE
+if [ ! -s "$LINKS" ]; then
+  echo "[!] No links found at $LINKS, skipping sqlmap." >&2
+  exit 0
+fi
+
+sqlmap -m "$LINKS" --batch --random-agent --level 5 --risk 1 --flush-session
+sqlmap -m "$LINKS" --batch --random-agent --level 5 --risk 1 --flush-session --forms
+
+if [ -n "$COOKIE" ]; then
+  sqlmap -m "$LINKS" --batch --random-agent --level 5 --risk 1 --cookie "$COOKIE"
+fi
