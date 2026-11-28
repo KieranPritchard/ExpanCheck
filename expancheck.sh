@@ -5,7 +5,7 @@ set -euo pipefail
 
 # Checks if a target is provided
 if [ "$#" -ne 1 ]; then
-    echo "Usage: $0 <target>"
+    echo "Usage: $0 <target> <cookie>"
     exit 1
 fi
 
@@ -18,6 +18,7 @@ crawl() {
 
 # Stores the arguements
 TARGET=$1
+COOKIE=$2
 OUT="$TARGET results"
 
 # Any url that matches these will be dropped
