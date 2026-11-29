@@ -5,8 +5,8 @@ set -euo pipefail
 
 # Target is required, cookie is optional
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
-  echo "Usage: $0 <target> [cookie]"
-  exit 1
+    echo "Usage: $0 <target> [cookie]"
+    exit 1
 fi
 
 RAW_TARGET=$1
@@ -19,10 +19,10 @@ COOKIE=${2:-}
 SCHEME="http"
 TARGET="$RAW_TARGET"
 if [[ "$RAW_TARGET" == https://* ]]; then
-  SCHEME="https"
-  TARGET="${RAW_TARGET#https://}"
+    SCHEME="https"
+    TARGET="${RAW_TARGET#https://}"
 elif [[ "$RAW_TARGET" == http://* ]]; then
-  TARGET="${RAW_TARGET#http://}"
+    TARGET="${RAW_TARGET#http://}"
 fi
 # Drop any trailing path, e.g. example.com/foo -> example.com
 TARGET="${TARGET%%/*}"
@@ -38,12 +38,15 @@ exclude="$static_files|$js_junk|$static_params"
 # Find subdomains for the target. Skips with a warning if subfinder isn't
 # installed, instead of failing the whole run.
 find_subdomains() {
-  if ! command -v subfinder >/dev/null 2>&1; then
-    echo "[!] subfinder is not installed. Skipping subdomain discovery." >&2
-    return
-  fi
-  echo "[*] Discovering subdomains for $TARGET..." >&2
-  subfinder -d "$TARGET" -silent
+    # Checks if the command is installed
+    if ! command -v subfinder >/dev/null 2>&1; then
+        echo "[!] subfinder is not installed. Skipping subdomain discovery." >&2
+        return
+    fi
+
+
+    echo "[*] Discovering subdomains for $TARGET..." >&2
+    subfinder -d "$TARGET" -silent
 }
 
 # Crawl one host and keep only URLs that stay on that host. A failed or
@@ -120,24 +123,24 @@ find_subdomains | sort -u > "$OUT/subs.txt"
 
 # Crawl the target and every subdomain, filter, then dedupe by pattern.
 { echo "$TARGET"; cat "$OUT/subs.txt"; } \
-  | while read -r host; do
-      crawl "$host" | while read -r link; do
-        echo "[*] Discovered page for $host: $link" >&2
-        echo "$link"
-      done
-    done \
-  | { grep -Eiv "$exclude" || true; } \
-  | sort -u \
-  | dedupe_by_pattern > "$OUT/links.txt"
+    | while read -r host; do
+        crawl "$host" | while read -r link; do
+            echo "[*] Discovered page for $host: $link" >&2
+            echo "$link"
+        done
+        done \
+    | { grep -Eiv "$exclude" || true; } \
+    | sort -u \
+    | dedupe_by_pattern > "$OUT/links.txt"
 
 echo "[*] Done: $(wc -l < "$OUT/subs.txt" | tr -d ' ') subdomains, $(wc -l < "$OUT/links.txt" | tr -d ' ') links -> $OUT" >&2
 
 # Run each check, passing it the results folder and cookie
 for f in checks/*; do
-  [ -e "$f" ] || continue
-  [ -x "$f" ] || continue
-  echo "[*] Running $f..." >&2
-  if ! "$f" "$OUT" "$COOKIE"; then
-    echo "[!] $f exited with a non-zero status, continuing." >&2
-  fi
+    [ -e "$f" ] || continue
+    [ -x "$f" ] || continue
+    echo "[*] Running $f..." >&2
+    if ! "$f" "$OUT" "$COOKIE"; then
+        echo "[!] $f exited with a non-zero status, continuing." >&2
+    fi
 done
