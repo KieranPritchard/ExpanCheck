@@ -14,8 +14,8 @@ LINKS="$OUT/links.txt"
 
 # Checks if there are links
 if [ ! -s "$LINKS" ]; then
-    echo "[!] No links found at $LINKS, skipping nuclei." >&2
-    exit 0
+  echo "[!] No links found at $LINKS, skipping nuclei." >&2
+  exit 0
 fi
 
 AUTH_ARGS=()
